@@ -1,0 +1,483 @@
+--------------------------------------------------------------------------------------------------------------------------------------
+      name:  <unnamed>
+       log:  C:\Users\LENOVO\OneDrive\Documents\asean-fdi-tradewar-sur\output/sur_results.log
+  log type:  text
+ opened on:  27 Dec 2026, 11:49:59
+
+. 
+. * 1. Load data CSV & set time-series
+. import delimited "data/fdi_panel_wide.csv", clear varnames(1)
+(encoding automatically selected: ISO-8859-1)
+(31 vars, 11 obs)
+
+. tsset year
+
+Time variable: year, 2014 to 2024
+        Delta: 1 unit
+
+. 
+. * Cek cepat ringkasan data (pastikan 11 obs per variabel, tidak ada missing)
+. summarize fdi_* trade_* gdpg_*
+
+    Variable |        Obs        Mean    Std. dev.       Min        Max
+-------------+---------------------------------------------------------
+      fdi_us |         11    1.631711    .6561919   .6508211   2.809148
+     fdi_chn |         11    1.405162    .7280025   .0989988   2.511559
+     fdi_idn |         11    1.859355    .5718446   .4873725   2.819973
+     fdi_mys |         11    3.147068    1.174547   1.202755   5.416264
+    fdi_viet |         11    4.569409    .3781922   3.940862   5.011487
+-------------+---------------------------------------------------------
+     fdi_mex |         11    2.637389    .4886509   1.706189    3.49768
+    trade_us |         11    26.61884    1.719362   23.40156   30.00448
+   trade_chn |         11    37.20831    2.575474   34.03895   44.06845
+   trade_idn |         11    40.91339     4.11958   32.97218   48.08018
+   trade_mys |         11     131.852    7.893771   116.7882   146.4246
+-------------+---------------------------------------------------------
+  trade_viet |         11    162.5307    15.78953   135.4105   186.6758
+   trade_mex |         11    76.51987    6.427563   64.09841   88.79848
+     gdpg_us |         11    2.489248      1.8843  -2.163029   6.055053
+    gdpg_chn |         11    5.942671    1.860989   2.340189   8.570086
+    gdpg_idn |         11    4.291215     2.15006  -2.065512   5.307197
+-------------+---------------------------------------------------------
+    gdpg_mys |         11    4.195436     3.54716  -5.456847   9.031737
+   gdpg_viet |         11    6.179702    1.906768   2.553729     8.5375
+    gdpg_mex |         11    1.510443     3.64121  -8.354034   6.048483
+
+. 
+. * 2. Buat variabel dummy guncangan
+. gen dummy_tw    = (year >= 2018)            // 2018-2024: era tarif AS-Tiongkok
+
+. gen dummy_covid = inlist(year, 2020, 2021)  // 2020-2021: puncak pandemi
+
+. 
+. * 3. Figure 1: Tren FDI Aktual 6 Negara (2014-2024)
+. twoway (line fdi_us year, lwidth(medthick) lcolor(navy)), ///
+>     title("United States") ytitle("% of GDP") xtitle("") xlabel(2014(2)2024) ///
+>     xline(2018, lpattern(dash) lcolor(cranberry)) graphregion(color(white)) name(g_us, replace) nodraw
+
+. 
+. twoway (line fdi_chn year, lwidth(medthick) lcolor(navy)), ///
+>     title("China") ytitle("% of GDP") xtitle("") xlabel(2014(2)2024) ///
+>     xline(2018, lpattern(dash) lcolor(cranberry)) graphregion(color(white)) name(g_chn, replace) nodraw
+
+. 
+. twoway (line fdi_idn year, lwidth(medthick) lcolor(navy)), ///
+>     title("Indonesia") ytitle("% of GDP") xtitle("") xlabel(2014(2)2024) ///
+>     xline(2018, lpattern(dash) lcolor(cranberry)) graphregion(color(white)) name(g_idn, replace) nodraw
+
+. 
+. twoway (line fdi_mys year, lwidth(medthick) lcolor(navy)), ///
+>     title("Malaysia") ytitle("% of GDP") xtitle("") xlabel(2014(2)2024) ///
+>     xline(2018, lpattern(dash) lcolor(cranberry)) graphregion(color(white)) name(g_mys, replace) nodraw
+
+. 
+. twoway (line fdi_viet year, lwidth(medthick) lcolor(navy)), ///
+>     title("Vietnam") ytitle("% of GDP") xtitle("") xlabel(2014(2)2024) ///
+>     xline(2018, lpattern(dash) lcolor(cranberry)) graphregion(color(white)) name(g_viet, replace) nodraw
+
+. 
+. twoway (line fdi_mex year, lwidth(medthick) lcolor(navy)), ///
+>     title("Mexico") ytitle("% of GDP") xtitle("") xlabel(2014(2)2024) ///
+>     xline(2018, lpattern(dash) lcolor(cranberry)) graphregion(color(white)) name(g_mex, replace) nodraw
+
+. 
+. graph combine g_us g_chn g_idn g_mys g_viet g_mex, cols(2) ///
+>     title("Net FDI Inflows (% of GDP), 2014-2024") ///
+>     note("Source: World Bank WDI. Dashed line marks 2018 tariff escalation.") ///
+>     graphregion(color(white))
+
+. graph export "output/fig1_fdi_trends.png", replace width(1800)
+(file output/fig1_fdi_trends.png not found)
+file output/fig1_fdi_trends.png saved as PNG format
+
+. 
+. * 4. Model 1: Baseline SUR (tanpa dummy COVID) + uji Breusch-Pagan korelasi residu
+. di _n "=== MODEL 1: BASELINE SUR (NO COVID DUMMY) ==="
+
+=== MODEL 1: BASELINE SUR (NO COVID DUMMY) ===
+
+. sureg (fdi_us   dummy_tw trade_us   gdpg_us)   ///
+>       (fdi_chn  dummy_tw trade_chn  gdpg_chn)  ///
+>       (fdi_idn  dummy_tw trade_idn  gdpg_idn)  ///
+>       (fdi_mys  dummy_tw trade_mys  gdpg_mys)  ///
+>       (fdi_viet dummy_tw trade_viet gdpg_viet) ///
+>       (fdi_mex  dummy_tw trade_mex  gdpg_mex), corr
+
+Seemingly unrelated regression
+------------------------------------------------------------------------------
+Equation             Obs   Params         RMSE  "R-squared"      chi2   P>chi2
+------------------------------------------------------------------------------
+fdi_us                11        3     .3346925      0.7138      30.05   0.0000
+fdi_chn               11        3     .5799334      0.3020       7.60   0.0550
+fdi_idn               11        3      .449918      0.3191       7.90   0.0482
+fdi_mys               11        3     .9570821      0.2696       4.34   0.2272
+fdi_viet              11        3     .3390289      0.1160       1.40   0.7048
+fdi_mex               11        3     .3208015      0.5259      13.10   0.0044
+------------------------------------------------------------------------------
+
+------------------------------------------------------------------------------
+             | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+fdi_us       |
+    dummy_tw |  -1.096787   .2668993    -4.11   0.000      -1.6199   -.5736739
+    trade_us |  -.1021919    .080461    -1.27   0.204    -.2598925    .0555088
+     gdpg_us |   .2035727   .0582418     3.50   0.000     .0894208    .3177245
+       _cons |   4.543152    2.19126     2.07   0.038     .2483614    8.837943
+-------------+----------------------------------------------------------------
+fdi_chn      |
+    dummy_tw |  -.3201158   .4318688    -0.74   0.459    -1.166563    .5263314
+   trade_chn |   .1284965   .0797254     1.61   0.107    -.0277623    .2847553
+    gdpg_chn |   .0388509   .1016584     0.38   0.702    -.1603959    .2380977
+       _cons |  -3.403143   3.044133    -1.12   0.264    -9.369535    2.563248
+-------------+----------------------------------------------------------------
+fdi_idn      |
+    dummy_tw |  -.0399934   .2850362    -0.14   0.888    -.5986541    .5186673
+   trade_idn |   .1070687   .0391594     2.73   0.006     .0303176    .1838198
+    gdpg_idn |  -.0890057    .077526    -1.15   0.251    -.2409539    .0629426
+       _cons |  -2.113796   1.453788    -1.45   0.146    -4.963167    .7355756
+-------------+----------------------------------------------------------------
+fdi_mys      |
+    dummy_tw |  -.3234989   .6342604    -0.51   0.610    -1.566626    .9196286
+   trade_mys |   .0422182   .0576509     0.73   0.464    -.0707754    .1552118
+    gdpg_mys |   .0675439   .1366827     0.49   0.621    -.2003493     .335437
+       _cons |  -2.497005   7.084593    -0.35   0.724    -16.38255    11.38854
+-------------+----------------------------------------------------------------
+fdi_viet     |
+    dummy_tw |   -.274678   .3279836    -0.84   0.402    -.9175141    .3681581
+  trade_viet |   .0040993   .0099627     0.41   0.681    -.0154272    .0236258
+   gdpg_viet |   .0294135   .0492223     0.60   0.550    -.0670604    .1258874
+       _cons |   3.896177   1.517689     2.57   0.010     .9215614    6.870793
+-------------+----------------------------------------------------------------
+fdi_mex      |
+    dummy_tw |  -.6834184   .2235592    -3.06   0.002    -1.121586   -.2452504
+   trade_mex |   .0432453   .0146688     2.95   0.003      .014495    .0719957
+    gdpg_mex |  -.0420043   .0232788    -1.80   0.071    -.0876298    .0036212
+       _cons |  -.1733892   1.055982    -0.16   0.870    -2.243075    1.896297
+------------------------------------------------------------------------------
+
+Correlation matrix of residuals:
+
+            fdi_us   fdi_chn   fdi_idn   fdi_mys  fdi_viet   fdi_mex
+  fdi_us    1.0000
+ fdi_chn    0.2921    1.0000
+ fdi_idn   -0.1037    0.2071    1.0000
+ fdi_mys    0.1803    0.1201   -0.3294    1.0000
+fdi_viet    0.3391    0.2736    0.1135    0.0116    1.0000
+ fdi_mex    0.1461    0.2001   -0.3897    0.4786    0.3884    1.0000
+
+Breusch–Pagan test of independence: chi2(15) =    11.995, Pr = 0.6794
+
+. 
+. foreach c in us chn idn mys viet mex {
+  2.     predict res_base_`c', equation(fdi_`c') residuals
+  3. }
+
+. 
+. * 5. Model 2: Full SUR (dengan dummy COVID) + uji Breusch-Pagan
+. di _n "=== MODEL 2: FULL SUR (+COVID DUMMY) ==="
+
+=== MODEL 2: FULL SUR (+COVID DUMMY) ===
+
+. sureg (fdi_us   dummy_tw dummy_covid trade_us   gdpg_us)   ///
+>       (fdi_chn  dummy_tw dummy_covid trade_chn  gdpg_chn)  ///
+>       (fdi_idn  dummy_tw dummy_covid trade_idn  gdpg_idn)  ///
+>       (fdi_mys  dummy_tw dummy_covid trade_mys  gdpg_mys)  ///
+>       (fdi_viet dummy_tw dummy_covid trade_viet gdpg_viet) ///
+>       (fdi_mex  dummy_tw dummy_covid trade_mex  gdpg_mex), corr
+
+Seemingly unrelated regression
+------------------------------------------------------------------------------
+Equation             Obs   Params         RMSE  "R-squared"      chi2   P>chi2
+------------------------------------------------------------------------------
+fdi_us                11        4     .3348523      0.7136      38.27   0.0000
+fdi_chn               11        4     .4434458      0.5919      28.37   0.0000
+fdi_idn               11        4      .445747      0.3316       9.05   0.0599
+fdi_mys               11        4     .6401448      0.6733      48.29   0.0000
+fdi_viet              11        4      .355329      0.0290       1.66   0.7988
+fdi_mex               11        4      .305468      0.5701      22.33   0.0002
+------------------------------------------------------------------------------
+
+------------------------------------------------------------------------------
+             | Coefficient  Std. err.      z    P>|z|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+fdi_us       |
+    dummy_tw |  -1.237341   .2607555    -4.75   0.000    -1.748413   -.7262699
+ dummy_covid |  -.0966723   .3143397    -0.31   0.758    -.7127668    .5194221
+    trade_us |  -.1815086   .0864322    -2.10   0.036    -.3509125   -.0121047
+     gdpg_us |   .2500703   .0555273     4.50   0.000     .1412387    .3589019
+       _cons |   6.645748   2.371311     2.80   0.005     1.998064    11.29343
+-------------+----------------------------------------------------------------
+fdi_chn      |
+    dummy_tw |  -.5130618   .3204972    -1.60   0.109    -1.141225    .1151012
+ dummy_covid |   1.108997   .3648864     3.04   0.002     .3938324    1.824161
+   trade_chn |   .1590978   .0471131     3.38   0.001     .0667578    .2514378
+    gdpg_chn |   .0617593   .0613171     1.01   0.314    -.0584199    .1819386
+       _cons |  -4.756757   1.816192    -2.62   0.009    -8.316428   -1.197087
+-------------+----------------------------------------------------------------
+fdi_idn      |
+    dummy_tw |  -.0832765    .295829    -0.28   0.778    -.6630907    .4965377
+ dummy_covid |   .1324068   .5489122     0.24   0.809    -.9434413    1.208255
+   trade_idn |   .1098646   .0369095     2.98   0.003     .0375232     .182206
+    gdpg_idn |  -.0970389   .1037893    -0.93   0.350    -.3004621    .1063843
+       _cons |  -2.190244   1.424267    -1.54   0.124    -4.981755    .6012676
+-------------+----------------------------------------------------------------
+fdi_mys      |
+    dummy_tw |  -.5097989   .4116467    -1.24   0.216    -1.316612    .2970138
+ dummy_covid |   3.391858   .6686059     5.07   0.000     2.081415    4.702302
+   trade_mys |  -.0885184   .0277122    -3.19   0.001    -.1428333   -.0342034
+    gdpg_mys |   .5691764   .0897351     6.34   0.000     .3932989    .7450539
+       _cons |   12.13817   3.339635     3.63   0.000     5.592602    18.68373
+-------------+----------------------------------------------------------------
+fdi_viet     |
+    dummy_tw |  -.3404562   .3274306    -1.04   0.298    -.9822083     .301296
+ dummy_covid |  -.3243074   .6196493    -0.52   0.601    -1.538798    .8901829
+  trade_viet |   .0079402   .0107739     0.74   0.461    -.0131762    .0290567
+   gdpg_viet |  -.0394196   .1218006    -0.32   0.746    -.2781444    .1993051
+       _cons |   3.798099   1.508678     2.52   0.012     .8411436    6.755054
+-------------+----------------------------------------------------------------
+fdi_mex      |
+    dummy_tw |  -.7963798   .2221087    -3.59   0.000    -1.231705   -.3610549
+ dummy_covid |    .183235   .2627855     0.70   0.486    -.3318151    .6982852
+   trade_mex |   .0532474   .0128379     4.15   0.000     .0280855    .0784093
+    gdpg_mex |  -.0295354   .0226859    -1.30   0.193    -.0739989    .0149281
+       _cons |  -.9190102   .9287784    -0.99   0.322    -2.739383     .901362
+------------------------------------------------------------------------------
+
+Correlation matrix of residuals:
+
+            fdi_us   fdi_chn   fdi_idn   fdi_mys  fdi_viet   fdi_mex
+  fdi_us    1.0000
+ fdi_chn    0.5331    1.0000
+ fdi_idn   -0.0918    0.2756    1.0000
+ fdi_mys   -0.0247   -0.5029   -0.6152    1.0000
+fdi_viet    0.2473    0.3180    0.0872   -0.0849    1.0000
+ fdi_mex    0.1652    0.2265   -0.3863    0.5666    0.3629    1.0000
+
+Breusch–Pagan test of independence: chi2(15) =    20.440, Pr = 0.1557
+
+. 
+. foreach c in us chn idn mys viet mex {
+  2.     predict res_full_`c', equation(fdi_`c') residuals
+  3. }
+
+. 
+. * 6. Figure 2: Perbandingan residu Baseline vs Full SUR (Malaysia & China)
+. twoway (line res_base_mys year, lpattern(dash) lcolor(gs8)) ///
+>        (line res_full_mys year, lwidth(medthick) lcolor(navy)), ///
+>        title("Malaysia (FDI_MYS)") ytitle("Residual") xtitle("") xlabel(2014(2)2024) ///
+>        yline(0, lcolor(cranberry) lpattern(dot)) ///
+>        legend(order(1 "Baseline (no COVID)" 2 "Full SUR (+COVID)") rows(1) size(small)) ///
+>        graphregion(color(white)) name(r_mys, replace) nodraw
+
+. 
+. twoway (line res_base_chn year, lpattern(dash) lcolor(gs8)) ///
+>        (line res_full_chn year, lwidth(medthick) lcolor(navy)), ///
+>        title("China (FDI_CHN)") ytitle("Residual") xtitle("") xlabel(2014(2)2024) ///
+>        yline(0, lcolor(cranberry) lpattern(dot)) ///
+>        legend(order(1 "Baseline (no COVID)" 2 "Full SUR (+COVID)") rows(1) size(small)) ///
+>        graphregion(color(white)) name(r_chn, replace) nodraw
+
+. 
+. graph combine r_mys r_chn, cols(2) ///
+>     title("SUR Residuals: Baseline vs. COVID-Controlled Model") ///
+>     graphregion(color(white))
+
+. graph export "output/fig2_residuals_compare.png", replace width(1800)
+(file output/fig2_residuals_compare.png not found)
+file output/fig2_residuals_compare.png saved as PNG format
+
+. 
+. * 7. Robustness Check per negara: uji autokorelasi (DW & BG) + OLS Robust SE
+. di _n "=== ROBUSTNESS CHECK: OLS & AUTOCORRELATION DIAGNOSTICS ==="
+
+=== ROBUSTNESS CHECK: OLS & AUTOCORRELATION DIAGNOSTICS ===
+
+. foreach c in us chn idn mys viet mex {
+  2.     di _n "--- Country: `c' ---"
+  3.     quietly reg fdi_`c' dummy_tw dummy_covid trade_`c' gdpg_`c'
+  4.     estat dwatson
+  5.     estat bgodfrey, lags(1)
+  6.     reg fdi_`c' dummy_tw dummy_covid trade_`c' gdpg_`c', vce(robust)
+  7. }
+
+--- Country: us ---
+
+Durbin–Watson d-statistic(  5,    11) =  1.957087
+
+Breusch–Godfrey LM test for autocorrelation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       1     |          0.373               1                   0.5415
+---------------------------------------------------------------------------
+                        H0: no serial correlation
+
+Linear regression                               Number of obs     =         11
+                                                F(4, 6)           =      35.46
+                                                Prob > F          =     0.0003
+                                                R-squared         =     0.7248
+                                                Root MSE          =     .44444
+
+------------------------------------------------------------------------------
+             |               Robust
+      fdi_us | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    dummy_tw |  -1.198673   .3960799    -3.03   0.023    -2.167845   -.2295001
+ dummy_covid |  -.0972992   .3241737    -0.30   0.774    -.8905238    .6959254
+    trade_us |  -.1645665   .1533246    -1.07   0.324    -.5397384    .2106054
+     gdpg_us |    .209103   .0467169     4.48   0.004     .0947908    .3234152
+       _cons |   6.272254   4.138419     1.52   0.180    -3.854092     16.3986
+------------------------------------------------------------------------------
+
+--- Country: chn ---
+
+Durbin–Watson d-statistic(  5,    11) =  1.148336
+
+Breusch–Godfrey LM test for autocorrelation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       1     |          1.675               1                   0.1956
+---------------------------------------------------------------------------
+                        H0: no serial correlation
+
+Linear regression                               Number of obs     =         11
+                                                F(4, 6)           =       6.16
+                                                Prob > F          =     0.0256
+                                                R-squared         =     0.6173
+                                                Root MSE          =     .58141
+
+------------------------------------------------------------------------------
+             |               Robust
+     fdi_chn | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    dummy_tw |  -.6545354   .4547571    -1.44   0.200    -1.767286     .458215
+ dummy_covid |   1.041424   .4164014     2.50   0.046     .0225265    2.060322
+   trade_chn |   .1055863    .043233     2.44   0.050    -.0002012    .2113737
+    gdpg_chn |   .0545086   .0783252     0.70   0.513    -.1371463    .2461635
+       _cons |  -2.620279   1.588922    -1.65   0.150    -6.508232    1.267673
+------------------------------------------------------------------------------
+
+--- Country: idn ---
+
+Durbin–Watson d-statistic(  5,    11) =  2.625082
+
+Breusch–Godfrey LM test for autocorrelation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       1     |          2.010               1                   0.1563
+---------------------------------------------------------------------------
+                        H0: no serial correlation
+
+Linear regression                               Number of obs     =         11
+                                                F(4, 6)           =       1.92
+                                                Prob > F          =     0.2260
+                                                R-squared         =     0.3471
+                                                Root MSE          =     .59653
+
+------------------------------------------------------------------------------
+             |               Robust
+     fdi_idn | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    dummy_tw |  -.0764382   .4524837    -0.17   0.871    -1.183626     1.03075
+ dummy_covid |  -.1028509   .2798823    -0.37   0.726    -.7876982    .5819965
+   trade_idn |   .1080963    .082563     1.31   0.238    -.0939281    .3101207
+    gdpg_idn |  -.1495508   .1054798    -1.42   0.206    -.4076506    .1085489
+       _cons |  -1.854135   3.158381    -0.59   0.579    -9.582415    5.874146
+------------------------------------------------------------------------------
+
+--- Country: mys ---
+
+Durbin–Watson d-statistic(  5,    11) =  1.984606
+
+Breusch–Godfrey LM test for autocorrelation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       1     |          0.702               1                   0.4022
+---------------------------------------------------------------------------
+                        H0: no serial correlation
+
+Linear regression                               Number of obs     =         11
+                                                F(4, 6)           =       9.74
+                                                Prob > F          =     0.0086
+                                                R-squared         =     0.7025
+                                                Root MSE          =     .82708
+
+------------------------------------------------------------------------------
+             |               Robust
+     fdi_mys | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    dummy_tw |  -.5769553   .5594435    -1.03   0.342    -1.945864    .7919536
+ dummy_covid |    3.26272   .8444073     3.86   0.008      1.19653    5.328911
+   trade_mys |  -.0421282   .0625947    -0.67   0.526     -.195292    .1110356
+    gdpg_mys |   .4877457   .1569898     3.11   0.021     .1036054    .8718859
+       _cons |   6.429382   7.761903     0.83   0.439    -12.56331    25.42208
+------------------------------------------------------------------------------
+
+--- Country: viet ---
+
+Durbin–Watson d-statistic(  5,    11) =  1.089903
+
+Breusch–Godfrey LM test for autocorrelation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       1     |          0.565               1                   0.4521
+---------------------------------------------------------------------------
+                        H0: no serial correlation
+
+Linear regression                               Number of obs     =         11
+                                                F(4, 6)           =       0.84
+                                                Prob > F          =     0.5454
+                                                R-squared         =     0.1697
+                                                Root MSE          =     .44489
+
+------------------------------------------------------------------------------
+             |               Robust
+    fdi_viet | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    dummy_tw |  -.1759584   .3942065    -0.45   0.671    -1.140547    .7886301
+ dummy_covid |   .5182802   .4029901     1.29   0.246     -.467801    1.504361
+  trade_viet |  -.0016876   .0170327    -0.10   0.924    -.0433651    .0399899
+   gdpg_viet |   .1419948    .113252     1.25   0.257     -.135123    .4191126
+       _cons |   3.983955   2.678956     1.49   0.188    -2.571214    10.53912
+------------------------------------------------------------------------------
+
+--- Country: mex ---
+
+Durbin–Watson d-statistic(  5,    11) =  2.642979
+
+Breusch–Godfrey LM test for autocorrelation
+---------------------------------------------------------------------------
+    lags(p)  |          chi2               df                 Prob > chi2
+-------------+-------------------------------------------------------------
+       1     |          2.624               1                   0.1052
+---------------------------------------------------------------------------
+                        H0: no serial correlation
+
+Linear regression                               Number of obs     =         11
+                                                F(4, 6)           =       2.18
+                                                Prob > F          =     0.1882
+                                                R-squared         =     0.5823
+                                                Root MSE          =     .40772
+
+------------------------------------------------------------------------------
+             |               Robust
+     fdi_mex | Coefficient  std. err.      t    P>|t|     [95% conf. interval]
+-------------+----------------------------------------------------------------
+    dummy_tw |  -.8652509   .3850063    -2.25   0.066    -1.807327    .0768257
+ dummy_covid |   .1338399   .2154073     0.62   0.557    -.3932428    .6609226
+   trade_mex |   .0625442   .0272084     2.30   0.061    -.0040323    .1291207
+    gdpg_mex |  -.0420984   .0173965    -2.42   0.052    -.0846661    .0004692
+       _cons |  -1.558617   1.880943    -0.83   0.439    -6.161117    3.043884
+------------------------------------------------------------------------------
+
+. 
+. log close
+      name:  <unnamed>
+       log:  C:\Users\LENOVO\OneDrive\Documents\asean-fdi-tradewar-sur\output/sur_results.log
+  log type:  text
+ closed on:  27 Dec 2026, 11:50:56
+--------------------------------------------------------------------------------------------------------------------------------------
