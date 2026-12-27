@@ -1,5 +1,3 @@
-# asean-fdi-tradewar-sur
-SUR &amp; robust OLS replication package (Stata 17) evaluating FDI diversion across 6 economies during the US-China trade war and COVID-19 (2014-2024).
 # Rewiring Global Supply Chains: FDI Diversion Across Six Economies (2014–2024)
 
 Applied econometric replication and robustness analysis evaluating Foreign Direct Investment (FDI) shifts during the post-2018 US–China tariff escalation and the 2020–2021 COVID-19 shock across **the United States, China, Indonesia, Malaysia, Vietnam, and Mexico**.
